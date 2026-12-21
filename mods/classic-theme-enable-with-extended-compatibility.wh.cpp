@@ -590,8 +590,20 @@ BOOL TryInit(bool* abort, DWORD* retryInterval) {
     }
 
 
-    // Define your SDDL string.
-    PCWSTR sddl = L"O:BAG:SYD:(A;;RC;;;IU)(A;;DCSWRPSDRCWDWO;;;SY)";
+    // Define your SDDL string. Grant Window Manager\DWM-<sessionId> query/map-read access
+    // so dwm.exe can restart cleanly (e.g. after a GPU TDR) without failing OpenThemeData with 0x80070490.
+    wchar_t sddl[sizeof("O:BAG:SYD:(A;;RC;;;IU)(A;;DCSWRPSDRCWDWO;;;SY)(A;;CCLCRC;;;S-1-5-90-0-4294967295)")];
+    if (-1 == swprintf_s(
+        sddl,
+        ARRAYSIZE(sddl),
+        L"O:BAG:SYD:(A;;RC;;;IU)(A;;DCSWRPSDRCWDWO;;;SY)(A;;CCLCRC;;;S-1-5-90-0-%lu)",
+        sessionId)) {
+#ifdef _DEBUG   //this function will run in a fast loop, therefore not logging failures by default
+        Wh_Log(L"swprintf failed for sddl");
+#endif
+        CloseHandle(hSection);
+        return FALSE;     //retry
+    }
     PSECURITY_DESCRIPTOR psd = NULL;
 
     // Convert the SDDL string to a security descriptor.
